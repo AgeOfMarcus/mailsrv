@@ -27,8 +27,7 @@ import uuid
 
 # database
 
-from sqlalchemy import create_engine
-from sqlalchemy.text import text
+from sqlalchemy import create_engine, text
 import sqlalchemy, pymysql
 
 pymysql.install_as_MySQLdb()

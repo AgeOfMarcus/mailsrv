@@ -46,7 +46,7 @@ class ReplDBSQL:
     def run(self, query: str, vals: dict | None = None) -> list[dict]:
         params = vals or {}
         with self.engine.begin() as conn:
-            result = conn.execute(text(query), params)
+            result = conn.execute(str(query), params)
             if result.returns_rows:
                 return [dict(row._mapping) for row in result.fetchall()]
             return []

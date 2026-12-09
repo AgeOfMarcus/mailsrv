@@ -28,6 +28,8 @@ import uuid
 # database
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.pool import NullPool
 import sqlalchemy, pymysql
 
 pymysql.install_as_MySQLdb()
@@ -37,9 +39,7 @@ class ReplDBSQL:
         self.db_uri = db_uri
         self.engine = create_engine(
             db_uri,
-            pool_size=3,
-            max_overflow=0,
-            pool_recycle=300,
+            poolclass=NullPool,
             pool_pre_ping=True,
         )
 

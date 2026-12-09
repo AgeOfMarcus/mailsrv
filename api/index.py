@@ -1,8 +1,11 @@
 #from dotenv import load_dotenv; load_dotenv() #DEV
 
+import base64
+import json
+import os
+
 # mailjet
 from mailjet_rest import Client
-import os
 
 mailjet = Client(auth=(os.getenv('MAILJET_KEY'), os.getenv('MAILJET_SECRET')), version='v3.1')
 
@@ -27,96 +30,75 @@ import uuid
 
 # database
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.pool import NullPool
-import sqlalchemy, pymysql
+import firebase_admin
+from firebase_admin import credentials, firestore
 
-pymysql.install_as_MySQLdb()
 
-class ReplDBSQL:
-    def __init__(self, db_uri: str):
-        self.db_uri = db_uri
-        self.engine = create_engine(
-            db_uri,
-            poolclass=NullPool,
-            pool_pre_ping=True,
-        )
+def from_env(name):
+    enc = os.getenv(name)
+    if enc:
+        dec = base64.b64decode(enc).decode()
+        conf = json.loads(dec)
+        return credentials.Certificate(conf)
 
-    def run(self, query: str, vals: dict | None = None) -> list[dict]:
-        params = vals or {}
-        with self.engine.begin() as conn:
-            result = conn.execute(text(query), params)
-            if result.returns_rows:
-                return [dict(row._mapping) for row in result.fetchall()]
-            return []
-    
-db = ReplDBSQL(os.getenv('DB_URI'))
-db.run('''
-CREATE TABLE IF NOT EXISTS mail_users (
-    ID INTEGER PRIMARY KEY AUTO_INCREMENT,
-    username TEXT NOT NULL,
-    api_key TEXT NOT NULL
-)
-''')
-db.run('''
-CREATE TABLE IF NOT EXISTS mail_verified (
-    ID INTEGER PRIMARY KEY AUTO_INCREMENT,
-    token TEXT NOT NULL,
-    verified BOOLEAN NOT NULL
-)
-''')
+
+credential = from_env('CREDS')
+if credential is None:
+    raise RuntimeError('The CREDS environment variable is required')
+
+firebase_admin.initialize_app(credential)
+db = firestore.client()
+
 
 class MailDB(object):
-    def __init__(self, db: ReplDBSQL):
+    def __init__(self, db):
         self.db = db
     
     # get user
     def get_by_username(self, username: str):
-        res = db.run('SELECT * FROM mail_users WHERE username = :u', {
-            'u': username
-        })
-        return res[0] if not res == [] else False
+        users = self.db.collection('mail_users').where(
+            'username', '==', username
+        ).limit(1).stream()
+        user = next(users, None)
+        return {'ID': user.id, **user.to_dict()} if user else False
+
     def get_by_key(self, key: str):
-        res = db.run('SELECT * FROM mail_users WHERE api_key = :k', {
-            'k': key
-        })
-        return res[0] if not res == [] else False
+        users = self.db.collection('mail_users').where(
+            'api_key', '==', key
+        ).limit(1).stream()
+        user = next(users, None)
+        return {'ID': user.id, **user.to_dict()} if user else False
     
     # create user
     def create_user(self, username: str):
         key = str(uuid.uuid4())
-        db.run('INSERT INTO mail_users (username, api_key) VALUES (:u, :k)', {
-            'u': username,
-            'k': key
+        self.db.collection('mail_users').document(str(uuid.uuid4())).set({
+            'username': username,
+            'api_key': key
         })
         return {'username': username, 'api_key': key}
     
     # verification
     def create_verification_token(self):
         token = str(uuid.uuid4())
-        db.run('INSERT INTO mail_verified (token, verified) VALUES (:t, :v)', {
-            't': token,
-            'v': False
-        }) 
+        self.db.collection('mail_verified').document(token).set({
+            'verified': False
+        })
         return token
     
     def check_verification_token(self, token: str):
-        res = db.run('SELECT verified FROM mail_verified WHERE token = :t', {
-            't': token
-        })
-        return bool(res[0]['verified']) if not res == [] else None
+        verification = self.db.collection('mail_verified').document(token).get()
+        if not verification.exists:
+            return None
+        return bool(verification.to_dict()['verified'])
     
     def set_verification_token(self, token: str, verified: bool):
-        db.run('UPDATE mail_verified SET verified = :v WHERE token = :t', {
-            't': token,
-            'v': verified
-        })
+        verification = self.db.collection('mail_verified').document(token).get()
+        if verification.exists:
+            verification.reference.update({'verified': verified})
     
     def delete_verification_token(self, token: str):
-        db.run('DELETE FROM mail_verified WHERE token = :t', {
-            't': token
-        })
+        self.db.collection('mail_verified').document(token).delete()
 
 mdb = MailDB(db)
 

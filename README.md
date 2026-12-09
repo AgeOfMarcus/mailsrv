@@ -21,6 +21,15 @@ vercel dev
 
 Your Flask application is now available at `http://localhost:3000`.
 
+## Firestore configuration
+
+The application uses Google Cloud Firestore through the Firebase Admin SDK. Set
+`CREDS` to the base64-encoded JSON contents of a Google service-account key.
+The service account must have permission to access the Firestore database.
+
+The application also requires `MAILJET_KEY`, `MAILJET_SECRET`, and `ADMIN_KEY`
+to be set in the runtime environment.
+
 ## One-Click Deploy
 
 Deploy the example using [Vercel](https://vercel.com?utm_source=github&utm_medium=readme&utm_campaign=vercel-examples):

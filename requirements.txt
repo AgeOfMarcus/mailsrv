@@ -2,5 +2,4 @@ Flask
 Flask-Limiter
 Flask-CORS
 mailjet_rest
-sqlalchemy
-pymysql
+firebase-admin

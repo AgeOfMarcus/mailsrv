@@ -28,6 +28,7 @@ import uuid
 # database
 
 from sqlalchemy import create_engine
+from sqlalchemy.text import text
 import sqlalchemy, pymysql
 
 pymysql.install_as_MySQLdb()
@@ -46,7 +47,7 @@ class ReplDBSQL:
     def run(self, query: str, vals: dict | None = None) -> list[dict]:
         params = vals or {}
         with self.engine.begin() as conn:
-            result = conn.execute(str(query), params)
+            result = conn.execute(text(query), params)
             if result.returns_rows:
                 return [dict(row._mapping) for row in result.fetchall()]
             return []
